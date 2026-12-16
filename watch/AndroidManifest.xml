@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.ticklaw.watch" android:versionCode="1" android:versionName="0.1.0">
+  <uses-feature android:name="android.hardware.type.watch" />
+  <uses-permission android:name="android.permission.BLUETOOTH" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <application android:label="Ticklaw" android:allowBackup="false"
+      android:hardwareAccelerated="false"
+      android:theme="@style/Home">
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+    <activity android:name=".Home" android:exported="true" android:launchMode="singleTask"
+        android:stateNotNeeded="true" android:excludeFromRecents="true" android:taskAffinity="">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.HOME" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+    <service android:name=".Link" android:exported="false" />
+  </application>
+</manifest>

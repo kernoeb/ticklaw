@@ -1,0 +1,19 @@
+[package]
+name = "ticklaw"
+version = "0.1.0"
+edition = "2024"
+description = "Shows what Claude Code is doing on a Wear OS watch"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+btleplug = "0.13.6"
+futures = "0.3"
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time", "io-util"] }
+uuid = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

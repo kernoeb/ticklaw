@@ -1,0 +1,135 @@
+//! Finds the watch, keeps the connection open and sends the latest screen.
+
+use crate::state::Screen;
+use anyhow::{Context, Result, bail};
+use btleplug::api::{
+    Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _, ScanFilter, WriteType,
+};
+use btleplug::platform::{Adapter, Manager, Peripheral};
+use futures::StreamExt;
+use std::time::{Duration, Instant};
+use tokio::sync::watch;
+use tokio::time::{sleep, timeout};
+use uuid::Uuid;
+
+const SERVICE: Uuid = Uuid::from_u128(0x7a1c0001_5d0e_4c7b_9b1a_3f6e2d8c4a10);
+const STATUS: Uuid = Uuid::from_u128(0x7a1c0002_5d0e_4c7b_9b1a_3f6e2d8c4a10);
+const RETRY: Duration = Duration::from_secs(5);
+const LONGEST_RETRY: Duration = Duration::from_secs(60);
+const CONNECT: Duration = Duration::from_secs(20);
+// The first write can wait for you to accept the pairing on both screens.
+const FIRST_WRITE: Duration = Duration::from_secs(60);
+const WRITE: Duration = Duration::from_secs(10);
+/// Claude Code changes state several times a second. Waiting a little keeps the radio of the watch asleep.
+const SETTLE: Duration = Duration::from_secs(2);
+/// Each write wakes the watch, even with its screen off. Thinking and working alternate all day, so they wait longer.
+const LULL: Duration = Duration::from_secs(10);
+
+pub async fn run(screens: watch::Sender<Screen>) -> Result<()> {
+    let manager = Manager::new().await?;
+    let adapter = manager.adapters().await?.into_iter().next().context("no Bluetooth adapter")?;
+    let mut wait = RETRY;
+    loop {
+        if let Err(error) = session(&adapter, &screens, &mut wait).await {
+            eprintln!("watch: {error:#}");
+        }
+        sleep(wait).await;
+        // Without a pairing, each try wakes the watch and asks you again. A successful write resets this.
+        wait = (wait * 2).min(LONGEST_RETRY);
+    }
+}
+
+async fn session(adapter: &Adapter, screens: &watch::Sender<Screen>, wait: &mut Duration) -> Result<()> {
+    let watch = find(adapter).await?;
+    // After the search, or an old "Bluetooth is off" would end the new connection.
+    let mut events = adapter.events().await?;
+    timeout(CONNECT, watch.connect()).await.context("connection timed out")??;
+    let result = talk(&watch, &mut events, screens, wait).await;
+    let _ = timeout(CONNECT, watch.disconnect()).await;
+    result
+}
+
+async fn find(adapter: &Adapter) -> Result<Peripheral> {
+    let mut events = adapter.events().await?;
+    let filter = ScanFilter { services: vec![SERVICE] };
+    adapter.start_scan(filter.clone()).await.context("cannot scan")?;
+    println!("looking for the watch");
+    let found = loop {
+        match events.next().await.context("Bluetooth stopped")? {
+            CentralEvent::DeviceDiscovered(id) | CentralEvent::DeviceUpdated(id) | CentralEvent::ServicesAdvertisement { id, .. } => {
+                let device = adapter.peripheral(&id).await?;
+                if device.properties().await?.is_some_and(|p| p.services.contains(&SERVICE)) {
+                    break device;
+                }
+            }
+            // Turning Bluetooth off ends the scan, and macOS does not start it again.
+            CentralEvent::StateUpdate(CentralState::PoweredOn) => {
+                adapter.start_scan(filter.clone()).await.context("cannot scan")?;
+            }
+            _ => {}
+        }
+    };
+    adapter.stop_scan().await?;
+    Ok(found)
+}
+
+async fn talk(
+    watch: &Peripheral,
+    events: &mut (impl StreamExt<Item = CentralEvent> + Unpin),
+    screens: &watch::Sender<Screen>,
+    wait: &mut Duration,
+) -> Result<()> {
+    let mut status = discover(watch).await?;
+    let mut changes = screens.subscribe();
+    let mut last = send(watch, &status, screens, FIRST_WRITE).await?;
+    *wait = RETRY;
+    println!("connected");
+    loop {
+        tokio::select! {
+            changed = changes.changed() => {
+                changed?;
+                let _ = timeout(LULL, changes.wait_for(|s| s.is_news(&last))).await;
+                // A buzz goes out at once.
+                let _ = timeout(SETTLE, changes.wait_for(|s| s.buzzes > 0)).await;
+                let screen = changes.borrow_and_update().clone();
+                if screen.buzzes > 0 || screen.lines != last.lines {
+                    last = send(watch, &status, screens, WRITE).await?;
+                }
+            }
+            event = events.next() => match event.context("Bluetooth stopped")? {
+                CentralEvent::DeviceDisconnected(id) if id == watch.id() => bail!("disconnected"),
+                CentralEvent::StateUpdate(state) if state != CentralState::PoweredOn => bail!("Bluetooth stopped"),
+                // The watch app has restarted and shows nothing, so it needs the state again.
+                CentralEvent::DeviceServicesModified(id) if id == watch.id() => {
+                    status = discover(watch).await?;
+                    last = send(watch, &status, screens, WRITE).await?;
+                }
+                _ => {}
+            },
+        }
+    }
+}
+
+async fn discover(watch: &Peripheral) -> Result<Characteristic> {
+    timeout(CONNECT, watch.discover_services()).await.context("discovery timed out")??;
+    watch.characteristics().into_iter().find(|c| c.uuid == STATUS).context("the watch app is stopped or too old")
+}
+
+/// Sends the latest screen and returns it. Its buzz leaves the channel, and comes back only if the write fails.
+async fn send(watch: &Peripheral, status: &Characteristic, screens: &watch::Sender<Screen>, limit: Duration) -> Result<Screen> {
+    let mut screen = Screen::default();
+    screens.send_if_modified(|s| {
+        screen = s.clone();
+        s.buzzes = 0;
+        false
+    });
+    let written = timeout(limit, watch.write(status, &screen.encode(Instant::now()), WriteType::WithResponse)).await;
+    if !matches!(written, Ok(Ok(()))) {
+        screens.send_if_modified(|s| {
+            s.buzzes = s.buzzes.max(screen.buzzes);
+            false
+        });
+    }
+    written.context("write timed out")??;
+    Ok(screen)
+}
