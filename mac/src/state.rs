@@ -152,7 +152,7 @@ impl Screen {
     /// still has something for you.
     pub fn update(&mut self, mut new: Screen, idle: Duration) -> bool {
         let changed = new.buzzes > 0 || new.lines != self.lines;
-        if idle >= AWAY && new.lines.iter().any(|l| matches!(l.state, State::Waiting | State::Done)) {
+        if idle >= AWAY && new.lines.iter().any(|l| matches!(l.state, State::Waiting | State::Done | State::Failed)) {
             new.buzzes = new.buzzes.max(self.buzzes);
         }
         *self = new;
@@ -227,8 +227,8 @@ impl Sessions {
             before.as_ref().and_then(|b| b.asker.clone()).filter(|a| notice || a != agent)
         };
         let buzz = match (state, before) {
-            (State::Waiting | State::Done, Some(before)) if before.state == state => before.buzz,
-            (State::Waiting, _) => Some((2, now)),
+            (State::Waiting | State::Done | State::Failed, Some(before)) if before.state == state => before.buzz,
+            (State::Waiting | State::Failed, _) => Some((2, now)),
             (State::Done, _) => Some((1, now)),
             _ => None,
         };
@@ -505,6 +505,20 @@ mod tests {
         s.apply(&message("a", State::Waiting, "x"), now);
         assert_eq!(s.buzzes(S(5), now), 0);
         assert_eq!(s.buzzes(S(61), now + S(56)), 2);
+    }
+
+    #[test]
+    fn a_failure_buzzes_twice() {
+        let now = Instant::now();
+        let mut s = Sessions::default();
+        s.apply(&message("a", State::Failed, "x"), now);
+        let mut screen = Screen::default();
+        let buzzes = s.buzzes(S(90), now);
+        assert!(screen.update(s.screen(buzzes), S(90)));
+        // Still unsent: the next screen must keep it.
+        let buzzes = s.buzzes(S(91), now + S(1));
+        screen.update(s.screen(buzzes), S(91));
+        assert_eq!((buzzes, screen.buzzes), (0, 2));
     }
 
     #[test]

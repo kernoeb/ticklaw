@@ -16,7 +16,7 @@ The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 <p align="center"><img src="docs/screenshot.png" alt="Four watch screens. Needs you: an amber mascot waves above four session dots. Working: a green mascot types, with the project name and the battery. Done: it has happy eyes. Sleeping: it is grey with its eyes closed." width="900"></p>
 
 - The mascot shows the state of Claude Code: thinking, working, waiting for you, done or stopped by an error.
-- The watch taps once when Claude has finished, and twice when it needs your answer.
+- The watch taps once when Claude has finished, and twice when it needs your answer or stopped on an API error.
 - It stays silent while you use the Mac. It only taps when nobody has touched the keyboard or the mouse for a minute.
 - With several sessions, the one that needs you comes first. Each session has a dot, up to 6. A ring is a finished session.
 - Tap the screen to go through the sessions and see the battery. It says "AFK" when the Mac is out of reach. Press and hold to open the settings.
@@ -30,7 +30,7 @@ The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 | using a tool | types | |
 | needs your answer | amber, waves | 2 |
 | has finished | happy eyes, jumps for a moment | 1 |
-| stopped by an API error | red, crossed eyes | |
+| stopped by an API error | red, crossed eyes | 2 |
 
 ## How it works
 
