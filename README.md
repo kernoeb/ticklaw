@@ -13,13 +13,13 @@ Ticklaw shows what Claude Code is doing on an old Wear OS watch, and taps your w
 
 The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 
-<p align="center"><img src="docs/screenshot.png" alt="Four watch screens. Needs you: an amber mascot waves above four session dots. Working: a green mascot types, with the project name and the battery. Done: it jumps. Sleeping: it is grey with its eyes closed." width="900"></p>
+<p align="center"><img src="docs/screenshot.png" alt="Four watch screens. Needs you: an amber mascot waves above four session dots. Working: a green mascot types, with the project name and the battery. Done: it has happy eyes. Sleeping: it is grey with its eyes closed." width="900"></p>
 
 - The mascot shows the state of Claude Code: thinking, working, waiting for you, done or stopped by an error.
 - The watch taps once when Claude has finished, and twice when it needs your answer.
 - It stays silent while you use the Mac. It only taps when nobody has touched the keyboard or the mouse for a minute.
-- With several sessions, the one that needs you comes first. Each session has a dot, up to 6.
-- Tap the screen to go through the sessions and see the battery. Press and hold to open the settings.
+- With several sessions, the one that needs you comes first. Each session has a dot, up to 6. A ring is a finished session.
+- Tap the screen to go through the sessions and see the battery. It says "AFK" when the Mac is out of reach. Press and hold to open the settings.
 - Your prompts and your code never leave the Mac. Nothing goes through the internet.
 - The watch app is a full home screen in plain Java, with no library. The mascot only moves while the screen is on and something is happening.
 
@@ -29,7 +29,7 @@ The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 | thinking | looks up | |
 | using a tool | types | |
 | needs your answer | amber, waves | 2 |
-| has finished | jumps | 1 |
+| has finished | happy eyes, jumps for a moment | 1 |
 | stopped by an API error | red, crossed eyes | |
 
 ## How it works

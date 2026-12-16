@@ -14,12 +14,12 @@ final class Creature {
     private static final int[] LEGS = {3, 5, 10, 12};
     private static final int LEFT_EYE = 4;
     // An even frame, so it ends on its feet.
-    private static final int LAST_JUMP = 8;
+    static final int LAST_JUMP = 8;
 
     // Holes around the left eye. The right eye is the mirror image.
     private static final int[][] OPEN = {{0, 2}, {0, 3}};
     private static final int[][] CLOSED = {{-1, 3}, {0, 3}, {1, 3}};
-    private static final int[][] HAPPY = {{-1, 1}, {0, 2}, {1, 3}, {0, 4}, {-1, 5}};
+    private static final int[][] HAPPY = {{-1, 3}, {0, 2}, {1, 3}};
     private static final int[][] CROSSED = {{-1, 2}, {1, 2}, {0, 3}, {-1, 4}, {1, 4}};
 
     private static final int[][] Z = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {2, 1}, {1, 2}, {0, 3}, {1, 3}, {2, 3}, {3, 3}};

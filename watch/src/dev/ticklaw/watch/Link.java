@@ -47,6 +47,7 @@ public final class Link extends Service {
     static Status status = Status.NONE;
     /** When the status arrived, on the clock that also counts sleep. */
     static long received;
+    static boolean connected;
     static Runnable listener;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -98,6 +99,7 @@ public final class Link extends Service {
                 }
                 if (state == BluetoothProfile.STATE_DISCONNECTED && device.equals(computer)) {
                     computer = null;
+                    connected = false;
                     show(Status.NONE);
                     advertise();
                 }
@@ -120,6 +122,7 @@ public final class Link extends Service {
                     // Other devices can connect too, so only one that sends a valid state stops the announcements.
                     if (!device.equals(computer)) {
                         computer = device;
+                        connected = true;
                         stopAdvertising();
                     }
                     show(next);
@@ -194,6 +197,7 @@ public final class Link extends Service {
             server = null;
         }
         computer = null;
+        connected = false;
         show(Status.NONE);
     }
 

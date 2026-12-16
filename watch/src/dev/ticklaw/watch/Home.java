@@ -103,7 +103,8 @@ public final class Home extends Activity {
     private final class Face extends View {
         private static final long TAPPED = 3000;
         private static final int NOT_TAPPED = -1;
-        private static final int FINISHED = 0xFF6A6A6A;
+        // The computer is out of reach. The same word works in every language.
+        private static final String AWAY = "AFK";
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Typeface thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
@@ -112,6 +113,8 @@ public final class Home extends Activity {
         private final Runnable next = this::advance;
         private final Runnable calm = this::calm;
         private int frame;
+        /** The status it has already jumped for, so a tap or a new look does not make it jump again. */
+        private Status jumped;
         /** The session shown after a tap. Without any session, a tap only shows the battery. */
         private int tapped = NOT_TAPPED;
         private String label = "";
@@ -120,6 +123,7 @@ public final class Home extends Activity {
         Face(Context context) {
             super(context);
             paint.setTextAlign(Paint.Align.CENTER);
+            paint.setStrokeWidth(2);
         }
 
         void start() {
@@ -144,6 +148,7 @@ public final class Home extends Activity {
         /** Each tap shows the next session, then the date again. */
         void tap() {
             removeCallbacks(calm);
+            jumped = Link.status;
             tapped++;
             if (tapped >= Math.max(1, Link.status.sessions.length)) {
                 calm();
@@ -160,9 +165,9 @@ public final class Home extends Activity {
 
         private void refresh() {
             removeCallbacks(next);
-            frame = 0;
+            frame = state() == Status.DONE && jumped == Link.status ? Creature.LAST_JUMP : 0;
             Status.Session session = session();
-            label = tapped == NOT_TAPPED || session == null ? "" : describe(session);
+            label = tapped == NOT_TAPPED ? "" : !Link.connected ? AWAY : session == null ? "" : describe(session);
             project = session == null ? "" : session.project;
             invalidate();
             schedule();
@@ -177,6 +182,9 @@ public final class Home extends Activity {
 
         private void advance() {
             frame++;
+            if (state() == Status.DONE && frame >= Creature.LAST_JUMP) {
+                jumped = Link.status;
+            }
             float u = getWidth() / 100f;
             // Only the mascot moves, so only its area is drawn again.
             invalidate(0, (int) (getHeight() / 2f + 8 * u), getWidth(), (int) (getHeight() / 2f + 28 * u));
@@ -224,7 +232,7 @@ public final class Home extends Activity {
             }
         }
 
-        /** One dot for each session, when there are several. */
+        /** One dot for each session, when there are several. A ring is a finished session. */
         private void dots(Canvas canvas, float x, float y, float u) {
             Status.Session[] sessions = Link.status.sessions;
             if (sessions.length < 2) {
@@ -233,9 +241,12 @@ public final class Home extends Activity {
             float gap = 4 * u;
             float left = x - gap * (sessions.length - 1) / 2;
             for (int i = 0; i < sessions.length; i++) {
-                paint.setColor(sessions[i].state == Status.DONE ? FINISHED : Creature.color(sessions[i].state));
-                canvas.drawCircle(left + i * gap, y, u, paint);
+                boolean done = sessions[i].state == Status.DONE;
+                paint.setStyle(done ? Paint.Style.STROKE : Paint.Style.FILL);
+                paint.setColor(Creature.color(sessions[i].state));
+                canvas.drawCircle(left + i * gap, y, done ? 0.8f * u : u, paint);
             }
+            paint.setStyle(Paint.Style.FILL);
         }
 
         private void line(Canvas canvas, String text, float x, float y, float size, Typeface face, int color) {
