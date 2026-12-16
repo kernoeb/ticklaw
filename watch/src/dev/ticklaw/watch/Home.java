@@ -165,7 +165,14 @@ public final class Home extends Activity {
             label = tapped == NOT_TAPPED || session == null ? "" : describe(session);
             project = session == null ? "" : session.project;
             invalidate();
-            postDelayed(next, Creature.delay(state()));
+            schedule();
+        }
+
+        private void schedule() {
+            long delay = Creature.delay(state(), frame);
+            if (delay > 0) {
+                postDelayed(next, delay);
+            }
         }
 
         private void advance() {
@@ -173,7 +180,7 @@ public final class Home extends Activity {
             float u = getWidth() / 100f;
             // Only the mascot moves, so only its area is drawn again.
             invalidate(0, (int) (getHeight() / 2f + 8 * u), getWidth(), (int) (getHeight() / 2f + 28 * u));
-            postDelayed(next, Creature.delay(state()));
+            schedule();
         }
 
         private Status.Session session() {
@@ -183,11 +190,7 @@ public final class Home extends Activity {
 
         private int state() {
             Status.Session session = session();
-            if (session != null) {
-                return session.state;
-            }
-            // Nothing is running, but it likes to be tapped.
-            return tapped == NOT_TAPPED ? Status.SLEEPING : Status.DONE;
+            return session == null ? Status.SLEEPING : session.state;
         }
 
         /** The mascot already shows the state, so the text only adds how long Claude has been busy. */

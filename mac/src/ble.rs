@@ -17,6 +17,7 @@ const STATUS: Uuid = Uuid::from_u128(0x7a1c0002_5d0e_4c7b_9b1a_3f6e2d8c4a10);
 const RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
 const CONNECT: Duration = Duration::from_secs(20);
+const ANNOUNCED: Duration = Duration::from_secs(15);
 // The first write can wait for you to accept the pairing on both screens.
 const FIRST_WRITE: Duration = Duration::from_secs(60);
 const WRITE: Duration = Duration::from_secs(10);
@@ -79,7 +80,7 @@ async fn talk(
     screens: &watch::Sender<Screen>,
     wait: &mut Duration,
 ) -> Result<()> {
-    let mut status = discover(watch).await?;
+    let mut status = first_discovery(watch, events).await?;
     let mut changes = screens.subscribe();
     let mut last = send(watch, &status, screens, FIRST_WRITE).await?;
     *wait = RETRY;
@@ -108,6 +109,32 @@ async fn talk(
             },
         }
     }
+}
+
+/// macOS can remember that the service was gone during an update. The watch then announces it again after a few seconds.
+async fn first_discovery(
+    watch: &Peripheral,
+    events: &mut (impl StreamExt<Item = CentralEvent> + Unpin),
+) -> Result<Characteristic> {
+    let missing = match discover(watch).await {
+        Ok(status) => return Ok(status),
+        Err(error) => error,
+    };
+    let announced = async {
+        while let Some(event) = events.next().await {
+            match event {
+                CentralEvent::DeviceServicesModified(id) if id == watch.id() => {
+                    if let Ok(status) = discover(watch).await {
+                        return Some(status);
+                    }
+                }
+                CentralEvent::DeviceDisconnected(id) if id == watch.id() => return None,
+                _ => {}
+            }
+        }
+        None
+    };
+    timeout(ANNOUNCED, announced).await.ok().flatten().ok_or(missing)
 }
 
 async fn discover(watch: &Peripheral) -> Result<Characteristic> {

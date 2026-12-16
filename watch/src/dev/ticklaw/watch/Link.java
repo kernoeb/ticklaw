@@ -41,6 +41,7 @@ public final class Link extends Service {
     private static final long TAP = 50;
     private static final long PAUSE = 80;
     private static final long RETRY = 60_000;
+    private static final long SILENCE = 4000;
 
     // Read and written on the main thread only.
     static Status status = Status.NONE;
@@ -67,6 +68,7 @@ public final class Link extends Service {
     };
 
     private final Runnable retry = this::advertise;
+    private final Runnable offer = this::offerAgain;
 
     private final AdvertiseCallback advertising = new AdvertiseCallback() {
         @Override
@@ -88,6 +90,12 @@ public final class Link extends Service {
         @Override
         public void onConnectionStateChange(BluetoothDevice device, int result, int state) {
             main.post(() -> {
+                if (state == BluetoothProfile.STATE_CONNECTED && device.getBondState() == BluetoothDevice.BOND_BONDED) {
+                    main.removeCallbacks(offer);
+                    main.postDelayed(offer, SILENCE);
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                    main.removeCallbacks(offer);
+                }
                 if (state == BluetoothProfile.STATE_DISCONNECTED && device.equals(computer)) {
                     computer = null;
                     show(Status.NONE);
@@ -108,6 +116,7 @@ public final class Link extends Service {
             }
             if (next != null) {
                 main.post(() -> {
+                    main.removeCallbacks(offer);
                     // Other devices can connect too, so only one that sends a valid state stops the announcements.
                     if (!device.equals(computer)) {
                         computer = device;
@@ -158,6 +167,10 @@ public final class Link extends Service {
             Log.w(TAG, "cannot open the GATT server");
             return;
         }
+        addService();
+    }
+
+    private void addService() {
         BluetoothGattService service = new BluetoothGattService(SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
         // Encrypted, because the project names should not be readable over the air.
         service.addCharacteristic(new BluetoothGattCharacteristic(STATUS,
@@ -165,7 +178,16 @@ public final class Link extends Service {
         server.addService(service);
     }
 
+    /** A paired Mac can remember that the service was gone during an update. Adding it again tells the Mac to look. */
+    private void offerAgain() {
+        if (server != null && computer == null) {
+            server.clearServices();
+            addService();
+        }
+    }
+
     private void close() {
+        main.removeCallbacks(offer);
         stopAdvertising();
         if (server != null) {
             server.close();

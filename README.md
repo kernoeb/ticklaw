@@ -21,7 +21,7 @@ The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 - With several sessions, the one that needs you comes first. Each session has a dot, up to 6.
 - Tap the screen to go through the sessions and see the battery. Press and hold to open the settings.
 - Your prompts and your code never leave the Mac. Nothing goes through the internet.
-- The watch app is a full home screen in plain Java, with no library. The mascot only moves while the screen is on.
+- The watch app is a full home screen in plain Java, with no library. The mascot only moves while the screen is on and something is happening.
 
 | Claude Code | The mascot | Taps |
 |---|---|---|

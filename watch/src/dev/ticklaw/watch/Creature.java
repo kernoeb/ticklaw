@@ -13,6 +13,8 @@ final class Creature {
     private static final int ARM = 4;
     private static final int[] LEGS = {3, 5, 10, 12};
     private static final int LEFT_EYE = 4;
+    // An even frame, so it ends on its feet.
+    private static final int LAST_JUMP = 8;
 
     // Holes around the left eye. The right eye is the mirror image.
     private static final int[][] OPEN = {{0, 2}, {0, 3}};
@@ -29,14 +31,14 @@ final class Creature {
 
     private final Paint paint = new Paint();
 
-    /** Time between two frames, in milliseconds. */
-    static long delay(int state) {
+    /** Time before the next frame, in milliseconds, or 0 to stay still. It only moves when something happens. */
+    static long delay(int state, int frame) {
         switch (state) {
             case Status.WORKING: return 200;
-            case Status.DONE:
             case Status.WAITING: return 300;
             case Status.THINKING: return 500;
-            default: return 1500;
+            case Status.DONE: return frame < LAST_JUMP ? 300 : 0;
+            default: return 0;
         }
     }
 
@@ -78,9 +80,8 @@ final class Creature {
 
     private void sign(Canvas canvas, int state, int frame, float left, float top, float size) {
         if (state == Status.SLEEPING) {
-            int rise = frame % 3;
             for (int[] p : Z) {
-                block(canvas, 17 + rise + p[0], 1 - rise + p[1], 1, 1, left, top, size);
+                block(canvas, 17 + p[0], 1 + p[1], 1, 1, left, top, size);
             }
         } else if (state == Status.THINKING) {
             for (int i = 0; i <= frame % 3; i++) {
