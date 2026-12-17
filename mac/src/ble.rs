@@ -25,6 +25,8 @@ const WRITE: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_secs(2);
 /// Each write wakes the watch, even with its screen off. Thinking and working alternate all day, so they wait longer.
 const LULL: Duration = Duration::from_secs(10);
+/// macOS ends a scan when the Mac sleeps and tells nobody, so a search starts again after this time.
+const RESCAN: Duration = Duration::from_secs(60);
 
 pub async fn run(screens: watch::Sender<Screen>) -> Result<()> {
     let manager = Manager::new().await?;
@@ -56,7 +58,12 @@ async fn find(adapter: &Adapter) -> Result<Peripheral> {
     adapter.start_scan(filter.clone()).await.context("cannot scan")?;
     println!("looking for the watch");
     let found = loop {
-        match events.next().await.context("Bluetooth stopped")? {
+        let Ok(event) = timeout(RESCAN, events.next()).await else {
+            adapter.stop_scan().await?;
+            adapter.start_scan(filter.clone()).await.context("cannot scan")?;
+            continue;
+        };
+        match event.context("Bluetooth stopped")? {
             CentralEvent::DeviceDiscovered(id) | CentralEvent::DeviceUpdated(id) | CentralEvent::ServicesAdvertisement { id, .. } => {
                 let device = adapter.peripheral(&id).await?;
                 if device.properties().await?.is_some_and(|p| p.services.contains(&SERVICE)) {
