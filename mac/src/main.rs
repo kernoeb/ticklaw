@@ -1,5 +1,6 @@
 mod ble;
 mod install;
+mod power;
 mod state;
 
 use anyhow::{Context, Result, bail};
@@ -12,7 +13,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 use tokio::net::UnixListener;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 const CHECK: Duration = Duration::from_secs(5);
 const MAX_MESSAGE: u64 = 4096;
@@ -89,7 +90,9 @@ async fn run() -> Result<()> {
 
     let mut sessions = Sessions::default();
     let screens = watch::Sender::new(sessions.screen(0));
-    let mut bluetooth = tokio::spawn(ble::run(screens.clone()));
+    let (naps, nights) = mpsc::channel(1);
+    power::watch(naps);
+    let mut bluetooth = tokio::spawn(ble::run(screens.clone(), nights));
     let mut timer = tokio::time::interval(CHECK);
     loop {
         tokio::select! {

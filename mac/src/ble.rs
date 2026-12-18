@@ -1,5 +1,6 @@
 //! Finds the watch, keeps the connection open and sends the latest screen.
 
+use crate::power::Nap;
 use crate::state::Screen;
 use anyhow::{Context, Result, bail};
 use btleplug::api::{
@@ -7,8 +8,9 @@ use btleplug::api::{
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::StreamExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
@@ -27,13 +29,19 @@ const SETTLE: Duration = Duration::from_secs(2);
 const LULL: Duration = Duration::from_secs(10);
 /// macOS ends a scan when the Mac sleeps and tells nobody, so a search starts again after this time.
 const RESCAN: Duration = Duration::from_secs(60);
+/// Tells the watch that the Mac goes to sleep. It turns its Bluetooth off until you wake its screen.
+const GOOD_NIGHT: [u8; 1] = [0];
+const NIGHT_WRITE: Duration = Duration::from_secs(2);
 
-pub async fn run(screens: watch::Sender<Screen>) -> Result<()> {
+/// True while the watch listens, so the Mac does not wait for it before sleeping when it is gone.
+pub static LINKED: AtomicBool = AtomicBool::new(false);
+
+pub async fn run(screens: watch::Sender<Screen>, mut naps: mpsc::Receiver<Nap>) -> Result<()> {
     let manager = Manager::new().await?;
     let adapter = manager.adapters().await?.into_iter().next().context("no Bluetooth adapter")?;
     let mut wait = RETRY;
     loop {
-        if let Err(error) = session(&adapter, &screens, &mut wait).await {
+        if let Err(error) = session(&adapter, &screens, &mut naps, &mut wait).await {
             eprintln!("watch: {error:#}");
         }
         sleep(wait).await;
@@ -42,12 +50,18 @@ pub async fn run(screens: watch::Sender<Screen>) -> Result<()> {
     }
 }
 
-async fn session(adapter: &Adapter, screens: &watch::Sender<Screen>, wait: &mut Duration) -> Result<()> {
+async fn session(
+    adapter: &Adapter,
+    screens: &watch::Sender<Screen>,
+    naps: &mut mpsc::Receiver<Nap>,
+    wait: &mut Duration,
+) -> Result<()> {
     let watch = find(adapter).await?;
     // After the search, or an old "Bluetooth is off" would end the new connection.
     let mut events = adapter.events().await?;
     timeout(CONNECT, watch.connect()).await.context("connection timed out")??;
-    let result = talk(&watch, &mut events, screens, wait).await;
+    let result = talk(&watch, &mut events, screens, naps, wait).await;
+    LINKED.store(false, Ordering::Release);
     let _ = timeout(CONNECT, watch.disconnect()).await;
     result
 }
@@ -85,6 +99,7 @@ async fn talk(
     watch: &Peripheral,
     events: &mut (impl StreamExt<Item = CentralEvent> + Unpin),
     screens: &watch::Sender<Screen>,
+    naps: &mut mpsc::Receiver<Nap>,
     wait: &mut Duration,
 ) -> Result<()> {
     let mut status = first_discovery(watch, events).await?;
@@ -92,18 +107,31 @@ async fn talk(
     let mut last = send(watch, &status, screens, FIRST_WRITE).await?;
     *wait = RETRY;
     println!("connected");
+    // A nap left from a sleep without the watch is old news.
+    while naps.try_recv().is_ok() {}
+    LINKED.store(true, Ordering::Release);
     loop {
         tokio::select! {
             changed = changes.changed() => {
                 changed?;
-                let _ = timeout(LULL, changes.wait_for(|s| s.is_news(&last))).await;
-                // A buzz goes out at once.
-                let _ = timeout(SETTLE, changes.wait_for(|s| s.buzzes > 0)).await;
+                let settled = async {
+                    let _ = timeout(LULL, changes.wait_for(|s| s.is_news(&last))).await;
+                    // A buzz goes out at once.
+                    let _ = timeout(SETTLE, changes.wait_for(|s| s.buzzes > 0)).await;
+                };
+                tokio::select! {
+                    _ = settled => {}
+                    Some(nap) = naps.recv() => {
+                        good_night(watch, &status, nap).await;
+                        continue;
+                    }
+                }
                 let screen = changes.borrow_and_update().clone();
                 if screen.buzzes > 0 || screen.lines != last.lines {
                     last = send(watch, &status, screens, WRITE).await?;
                 }
             }
+            Some(nap) = naps.recv() => good_night(watch, &status, nap).await,
             event = events.next() => match event.context("Bluetooth stopped")? {
                 CentralEvent::DeviceDisconnected(id) if id == watch.id() => bail!("disconnected"),
                 CentralEvent::StateUpdate(state) if state != CentralState::PoweredOn => bail!("Bluetooth stopped"),
@@ -116,6 +144,14 @@ async fn talk(
             },
         }
     }
+}
+
+async fn good_night(watch: &Peripheral, status: &Characteristic, nap: Nap) {
+    let Some(left) = nap.until.checked_duration_since(Instant::now()) else {
+        return;
+    };
+    let _ = timeout(left.min(NIGHT_WRITE), watch.write(status, &GOOD_NIGHT, WriteType::WithResponse)).await;
+    let _ = nap.done.send(());
 }
 
 /// macOS can remember that the service was gone during an update. The watch then announces it again after a few seconds.

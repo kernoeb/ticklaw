@@ -20,6 +20,8 @@ public final class StatusTest {
         check("negative count", Status.parse(message(2, 0, -1)) == null);
         byte[] cut = message(2, 0, 1, session(1, 0, "shop"));
         check("cut name", Status.parse(java.util.Arrays.copyOf(cut, cut.length - 1)) == null);
+        check("good night", Status.isGoodNight(new byte[] {0}) && Status.parse(new byte[] {0}) == null);
+        check("not good night", !Status.isGoodNight(message(2, 0, 0)) && !Status.isGoodNight(new byte[] {2}));
         check("nothing", Status.parse(null) == null && Status.parse(new byte[2]) == null);
     }
 

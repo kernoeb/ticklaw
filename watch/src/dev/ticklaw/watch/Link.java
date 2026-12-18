@@ -21,6 +21,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -42,6 +43,10 @@ public final class Link extends Service {
     private static final long PAUSE = 80;
     private static final long RETRY = 60_000;
     private static final long SILENCE = 4000;
+    // Lets the answer to the computer leave before the radio goes off.
+    private static final long GOODBYE = 1000;
+    /** Set when this app turned Bluetooth off for the night, so it never turns on a radio you turned off. */
+    private static final String NAPPING = "napping";
 
     // Read and written on the main thread only.
     static Status status = Status.NONE;
@@ -55,16 +60,34 @@ public final class Link extends Service {
     private BluetoothGattServer server;
     private BluetoothLeAdvertiser advertiser;
     private BluetoothDevice computer;
+    private SharedPreferences saved;
 
     private final BroadcastReceiver power = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
             if (state == BluetoothAdapter.STATE_ON) {
+                saved.edit().putBoolean(NAPPING, false).apply();
                 open();
             } else if (state == BluetoothAdapter.STATE_TURNING_OFF) {
                 close();
             }
+        }
+    };
+
+    private final BroadcastReceiver awake = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (saved.getBoolean(NAPPING, false)) {
+                bluetooth.getAdapter().enable();
+            }
+        }
+    };
+
+    private final Runnable sleep = () -> {
+        saved.edit().putBoolean(NAPPING, true).apply();
+        if (!bluetooth.getAdapter().disable()) {
+            saved.edit().putBoolean(NAPPING, false).apply();
         }
     };
 
@@ -110,11 +133,15 @@ public final class Link extends Service {
         public void onCharacteristicWriteRequest(BluetoothDevice device, int request,
                 BluetoothGattCharacteristic characteristic, boolean prepared, boolean respond, int offset, byte[] value) {
             Status next = prepared || offset != 0 ? null : Status.parse(value);
+            boolean night = !prepared && offset == 0 && Status.isGoodNight(value) && device.equals(computer);
             BluetoothGattServer current = server;
             if (respond && current != null) {
                 // Only one byte is sent, so GATT_FAILURE (257) would arrive as 1, "the handle is invalid".
-                int result = next == null ? BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED : BluetoothGatt.GATT_SUCCESS;
+                int result = next == null && !night ? BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED : BluetoothGatt.GATT_SUCCESS;
                 current.sendResponse(device, request, result, 0, null);
+            }
+            if (night) {
+                main.postDelayed(sleep, GOODBYE);
             }
             if (next != null) {
                 main.post(() -> {
@@ -139,7 +166,9 @@ public final class Link extends Service {
         startForeground(1, new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).build());
         bluetooth = getSystemService(BluetoothManager.class);
+        saved = getSharedPreferences("link", MODE_PRIVATE);
         registerReceiver(power, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
+        registerReceiver(awake, new IntentFilter(Intent.ACTION_SCREEN_ON));
         if (bluetooth.getAdapter().isEnabled()) {
             open();
         }
@@ -153,6 +182,8 @@ public final class Link extends Service {
     @Override
     public void onDestroy() {
         unregisterReceiver(power);
+        unregisterReceiver(awake);
+        main.removeCallbacks(sleep);
         close();
     }
 
