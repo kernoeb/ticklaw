@@ -32,17 +32,31 @@ const RESCAN: Duration = Duration::from_secs(60);
 /// Tells the watch that the Mac goes to sleep. It turns its Bluetooth off until you wake its screen.
 const GOOD_NIGHT: [u8; 1] = [0];
 const NIGHT_WRITE: Duration = Duration::from_secs(2);
+/// How long `ticklaw signal` lasts. A write each second keeps the radio of the watch awake.
+const TEST: Duration = Duration::from_secs(180);
+const PROBE: Duration = Duration::from_secs(1);
+/// During a test, look for the watch again at once, so you see when it comes back.
+const TEST_RETRY: Duration = Duration::from_secs(1);
+const SIGNAL: u8 = 1;
 
 /// True while the watch listens, so the Mac does not wait for it before sleeping when it is gone.
 pub static LINKED: AtomicBool = AtomicBool::new(false);
 
-pub async fn run(screens: watch::Sender<Screen>, mut naps: mpsc::Receiver<Nap>) -> Result<()> {
+pub async fn run(screens: watch::Sender<Screen>, mut naps: mpsc::Receiver<Nap>, mut tests: mpsc::Receiver<()>) -> Result<()> {
     let manager = Manager::new().await?;
     let adapter = manager.adapters().await?.into_iter().next().context("no Bluetooth adapter")?;
     let mut wait = RETRY;
+    let mut test = None;
     loop {
-        if let Err(error) = session(&adapter, &screens, &mut naps, &mut wait).await {
+        if let Err(error) = session(&adapter, &screens, &mut naps, &mut tests, &mut test, &mut wait).await {
             eprintln!("watch: {error:#}");
+        }
+        while tests.try_recv().is_ok() {
+            test = Some(Instant::now() + TEST);
+        }
+        if test.is_some_and(|end| Instant::now() < end) {
+            sleep(TEST_RETRY).await;
+            continue;
         }
         sleep(wait).await;
         // Without a pairing, each try wakes the watch and asks you again. A successful write resets this.
@@ -54,13 +68,15 @@ async fn session(
     adapter: &Adapter,
     screens: &watch::Sender<Screen>,
     naps: &mut mpsc::Receiver<Nap>,
+    tests: &mut mpsc::Receiver<()>,
+    test: &mut Option<Instant>,
     wait: &mut Duration,
 ) -> Result<()> {
     let watch = find(adapter).await?;
     // After the search, or an old "Bluetooth is off" would end the new connection.
     let mut events = adapter.events().await?;
     timeout(CONNECT, watch.connect()).await.context("connection timed out")??;
-    let result = talk(&watch, &mut events, screens, naps, wait).await;
+    let result = talk(&watch, &mut events, screens, naps, tests, test, wait).await;
     LINKED.store(false, Ordering::Release);
     let _ = timeout(CONNECT, watch.disconnect()).await;
     result
@@ -100,6 +116,8 @@ async fn talk(
     events: &mut (impl StreamExt<Item = CentralEvent> + Unpin),
     screens: &watch::Sender<Screen>,
     naps: &mut mpsc::Receiver<Nap>,
+    tests: &mut mpsc::Receiver<()>,
+    test: &mut Option<Instant>,
     wait: &mut Duration,
 ) -> Result<()> {
     let mut status = first_discovery(watch, events).await?;
@@ -110,9 +128,34 @@ async fn talk(
     // A nap left from a sleep without the watch is old news.
     while naps.try_recv().is_ok() {}
     LINKED.store(true, Ordering::Release);
+    // Not at once: the watch accepts a signal only after it has taken this computer's first state.
+    let mut probe = tokio::time::interval_at(tokio::time::Instant::now() + PROBE, PROBE);
+    probe.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
-            changed = changes.changed() => {
+            Some(()) = tests.recv() => {
+                *test = Some(Instant::now() + TEST);
+                println!("signal test started");
+            }
+            _ = probe.tick(), if test.is_some() => {
+                if test.is_some_and(|end| Instant::now() >= end) {
+                    *test = None;
+                    println!("signal test over");
+                    last = send(watch, &status, screens, WRITE).await?;
+                    continue;
+                }
+                let rssi = timeout(WRITE, watch.read_rssi()).await.context("signal read timed out")??;
+                println!("signal {rssi} dBm");
+                // macOS gives 127 when it has no value. The watch refuses 0 and above, and that would end the link.
+                let value = rssi.max(i8::MIN.into());
+                if value < 0 {
+                    timeout(WRITE, watch.write(&status, &[SIGNAL, value as i8 as u8], WriteType::WithResponse))
+                        .await
+                        .context("write timed out")??;
+                }
+            }
+            // During a test the screen waits, so the signal keeps coming each second. It goes out when the test ends.
+            changed = changes.changed(), if test.is_none() => {
                 changed?;
                 let settled = async {
                     let _ = timeout(LULL, changes.wait_for(|s| s.is_news(&last))).await;

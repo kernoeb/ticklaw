@@ -23,6 +23,10 @@ public final class StatusTest {
         check("good night", Status.isGoodNight(new byte[] {0}) && Status.parse(new byte[] {0}) == null);
         check("not good night", !Status.isGoodNight(message(2, 0, 0)) && !Status.isGoodNight(new byte[] {2}));
         check("nothing", Status.parse(null) == null && Status.parse(new byte[2]) == null);
+        check("signal", Status.signal(new byte[] {1, -72}) == -72 && Status.parse(new byte[] {1, -72}) == null);
+        check("not a signal", Status.signal(new byte[] {1, 5}) == Status.NO_SIGNAL
+                && Status.signal(new byte[] {0}) == Status.NO_SIGNAL && Status.signal(message(2, 0, 0)) == Status.NO_SIGNAL);
+        check("bars", Status.bars(-55) == 4 && Status.bars(-75) == 2 && Status.bars(-95) == 0);
     }
 
     private static byte[] session(int state, int minutes, String project) {

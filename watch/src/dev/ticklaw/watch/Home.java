@@ -220,6 +220,10 @@ public final class Home extends Activity {
             float u = getWidth() / 100f;
             float x = getWidth() / 2f;
             float y = getHeight() / 2f;
+            if (Link.signal != Status.NO_SIGNAL) {
+                signal(canvas, x, y, u);
+                return;
+            }
 
             line(canvas, time, x, y - 3 * u, 27 * u, thin, 0xFFD0D0D0);
             line(canvas, label.isEmpty() ? date : label, x, y + 6.5f * u, 7 * u, light, 0xFF909090);
@@ -230,6 +234,23 @@ public final class Home extends Activity {
             } else {
                 dots(canvas, x, y + 32 * u, u);
             }
+        }
+
+        /** Bars and the number in dBm, during a signal test from the computer. */
+        private void signal(Canvas canvas, float x, float y, float u) {
+            int bars = Status.bars(Link.signal);
+            int color = bars >= 3 ? 0xFF4CAF50 : bars == 2 ? 0xFFFFB300 : 0xFFE53935;
+            line(canvas, Link.signal + " dBm", x, y - 8 * u, 20 * u, thin, 0xFFD0D0D0);
+            float width = 6 * u;
+            float gap = 3 * u;
+            float left = x - 2 * width - 1.5f * gap;
+            float bottom = y + 22 * u;
+            for (int i = 0; i < 4; i++) {
+                paint.setColor(i < bars ? color : 0xFF303030);
+                float top = bottom - (i + 1) * 5 * u;
+                canvas.drawRect(left + i * (width + gap), top, left + i * (width + gap) + width, bottom, paint);
+            }
+            line(canvas, battery, x, y + 34 * u, 6 * u, light, 0xFF707070);
         }
 
         /** One dot for each session, when there are several. A ring is a finished session. */

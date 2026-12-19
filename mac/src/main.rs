@@ -20,6 +20,7 @@ const MAX_MESSAGE: u64 = 4096;
 const HELP: &str = "ticklaw run                      keep the watch up to date
 ticklaw hook                     read a Claude Code event from the input
 ticklaw send <state> [project]   show a state: sleeping, thinking, working, waiting, done, failed
+ticklaw signal                   show the Bluetooth signal on the watch for 3 minutes
 ticklaw install | uninstall      add or remove the Claude Code hooks";
 
 fn main() -> Result<()> {
@@ -33,6 +34,7 @@ fn main() -> Result<()> {
         }
         ["send", name] => send_state(name, ""),
         ["send", name, project] => send_state(name, project),
+        ["signal"] => send(&serde_json::json!({ "signal": true })).context("ticklaw is not running"),
         ["install"] => {
             let program = std::env::current_exe()?;
             let program = program.to_str().context("the program path is not valid text")?;
@@ -92,7 +94,8 @@ async fn run() -> Result<()> {
     let screens = watch::Sender::new(sessions.screen(0));
     let (naps, nights) = mpsc::channel(1);
     power::watch(naps);
-    let mut bluetooth = tokio::spawn(ble::run(screens.clone(), nights));
+    let (tests, trials) = mpsc::channel(1);
+    let mut bluetooth = tokio::spawn(ble::run(screens.clone(), nights, trials));
     let mut timer = tokio::time::interval(CHECK);
     loop {
         tokio::select! {
@@ -101,8 +104,12 @@ async fn run() -> Result<()> {
                 let read = connection?.0.take(MAX_MESSAGE);
                 tokio::pin!(read);
                 let done = tokio::time::timeout(Duration::from_secs(1), read.read_to_string(&mut text)).await;
-                if matches!(done, Ok(Ok(_))) && let Ok(message) = serde_json::from_str(&text) {
-                    sessions.apply(&message, Instant::now());
+                if matches!(done, Ok(Ok(_))) && let Ok(message) = serde_json::from_str::<Value>(&text) {
+                    if message["signal"] == true {
+                        let _ = tests.try_send(());
+                    } else {
+                        sessions.apply(&message, Instant::now());
+                    }
                 }
             }
             _ = timer.tick() => sessions.expire(Instant::now()),

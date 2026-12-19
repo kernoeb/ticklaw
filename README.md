@@ -79,6 +79,8 @@ I have only tested it on a Fossil Q Explorist Gen 3 from 2017.
 
 The log is in `~/Library/Logs/ticklaw.log`.
 
+To find how far the watch reaches, run `~/Applications/ticklaw.app/Contents/MacOS/ticklaw signal` and walk around. For 3 minutes, the watch shows the signal in dBm and 4 bars, and taps once when the link is close to dropping.
+
 ## Use it in your own scripts
 
 ```sh

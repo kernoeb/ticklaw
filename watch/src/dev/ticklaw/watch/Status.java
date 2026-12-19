@@ -19,6 +19,10 @@ final class Status {
 
     /** Sent alone when the computer goes to sleep. A status has 3 bytes or more. */
     private static final byte GOOD_NIGHT = 0;
+    /** Sent with the signal strength in dBm during `ticklaw signal`. */
+    private static final byte SIGNAL = 1;
+    /** Not a signal. A real one is always below zero. */
+    static final int NO_SIGNAL = 1;
     private static final int VERSION = 2;
     private static final int HEADER = 3;
     private static final int SESSION_HEADER = 3;
@@ -51,6 +55,15 @@ final class Status {
 
     static boolean isGoodNight(byte[] data) {
         return data != null && data.length == 1 && data[0] == GOOD_NIGHT;
+    }
+
+    static int signal(byte[] data) {
+        return data != null && data.length == 2 && data[0] == SIGNAL && data[1] < 0 ? data[1] : NO_SIGNAL;
+    }
+
+    /** Signal bars, from 0 to 4. Below 2 the link is close to dropping. */
+    static int bars(int signal) {
+        return signal >= -60 ? 4 : signal >= -70 ? 3 : signal >= -80 ? 2 : signal >= -90 ? 1 : 0;
     }
 
     /** Returns null when the message is not valid. */

@@ -53,6 +53,8 @@ public final class Link extends Service {
     /** When the status arrived, on the clock that also counts sleep. */
     static long received;
     static boolean connected;
+    /** The signal strength during a test from the computer, or Status.NO_SIGNAL. */
+    static int signal = Status.NO_SIGNAL;
     static Runnable listener;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -134,14 +136,18 @@ public final class Link extends Service {
                 BluetoothGattCharacteristic characteristic, boolean prepared, boolean respond, int offset, byte[] value) {
             Status next = prepared || offset != 0 ? null : Status.parse(value);
             boolean night = !prepared && offset == 0 && Status.isGoodNight(value) && device.equals(computer);
+            int strength = prepared || offset != 0 || !device.equals(computer) ? Status.NO_SIGNAL : Status.signal(value);
             BluetoothGattServer current = server;
             if (respond && current != null) {
                 // Only one byte is sent, so GATT_FAILURE (257) would arrive as 1, "the handle is invalid".
-                int result = next == null && !night ? BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED : BluetoothGatt.GATT_SUCCESS;
+                int result = next == null && !night && strength == Status.NO_SIGNAL ? BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED : BluetoothGatt.GATT_SUCCESS;
                 current.sendResponse(device, request, result, 0, null);
             }
             if (night) {
                 main.postDelayed(sleep, GOODBYE);
+            }
+            if (strength != Status.NO_SIGNAL) {
+                main.post(() -> showSignal(strength));
             }
             if (next != null) {
                 main.post(() -> {
@@ -242,7 +248,9 @@ public final class Link extends Service {
             return;
         }
         AdvertiseSettings settings = new AdvertiseSettings.Builder()
-                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_POWER).setConnectable(true).build();
+                .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_POWER)
+                // Reaches the computer from farther away. Only sent while nothing is connected, so it costs little.
+                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).build();
         advertiser.startAdvertising(settings, new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(SERVICE)).build(), advertising);
     }
 
@@ -254,7 +262,21 @@ public final class Link extends Service {
         advertiser = null;
     }
 
+    /** Taps once when the link gets close to dropping, so you can feel the edge without looking. */
+    private void showSignal(int strength) {
+        boolean weak = Status.bars(strength) < 2;
+        boolean wasWeak = signal != Status.NO_SIGNAL && Status.bars(signal) < 2;
+        if (weak && !wasWeak) {
+            buzz(1);
+        }
+        signal = strength;
+        if (listener != null) {
+            listener.run();
+        }
+    }
+
     private void show(Status next) {
+        signal = Status.NO_SIGNAL;
         status = next;
         received = SystemClock.elapsedRealtime();
         if (listener != null) {
