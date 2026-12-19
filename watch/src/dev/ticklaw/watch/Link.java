@@ -22,6 +22,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -85,6 +86,8 @@ public final class Link extends Service {
     };
 
     private final Runnable sleep = () -> {
+        // Only updates over adb use Wi-Fi. Left on, it empties the battery in a day, so it stays off until you need it.
+        getApplicationContext().getSystemService(WifiManager.class).setWifiEnabled(false);
         saved.edit().putBoolean(NAPPING, true).apply();
         if (!bluetooth.getAdapter().disable()) {
             saved.edit().putBoolean(NAPPING, false).apply();
