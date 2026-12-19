@@ -19,7 +19,7 @@ The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 - The watch taps once when Claude has finished, and twice when it needs your answer or stopped on an API error.
 - It stays silent while you use the Mac. It only taps when nobody has touched the keyboard or the mouse for a minute.
 - With several sessions, the one that needs you comes first. Each session has a dot, up to 6. A ring is a finished session.
-- When the Mac goes to sleep, the watch turns its Bluetooth off to save battery. It turns it back on when you wake its screen. It also turns Wi-Fi off, and leaves it off until you turn it on.
+- When the Mac goes to sleep, the watch turns its Bluetooth off to save battery. It turns it back on when you wake its screen.
 - Tap the screen to go through the sessions and see the battery. It says "AFK" when the Mac is out of reach. Press and hold to open the settings.
 - Your prompts and your code never leave the Mac. Nothing goes through the internet.
 - The watch app is a full home screen in plain Java, with no library. The mascot only moves while the screen is on and something is happening.
