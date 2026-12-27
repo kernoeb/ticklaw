@@ -7,7 +7,7 @@
 <p align="center">Ticklaw shows what Claude Code is doing on an old Wear OS watch, and taps your wrist when it needs you.</p>
 
 <p align="center">
-  <a href="https://github.com/kernoeb/ticklaw/actions/workflows/ci.yml"><img src="https://flat.badgen.net/github/checks/kernoeb/ticklaw/main?label=CI" alt="CI"></a>
+  <a href="https://github.com/kernoeb/ticklaw/actions/workflows/ci.yml"><img src="https://github.com/kernoeb/ticklaw/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://flat.badgen.net/badge/licence/MIT/111111" alt="Licence: MIT">
   <a href="https://www.rust-lang.org"><img src="https://flat.badgen.net/badge/rust/1.99/111111" alt="Rust 1.99"></a>
   <img src="https://flat.badgen.net/badge/Wear%20OS/Android%209/111111" alt="Wear OS on Android 9">
