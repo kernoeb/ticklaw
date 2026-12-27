@@ -1,15 +1,19 @@
-<h1 align="center">Ticklaw</h1>
-
 <p align="center">
-  <a href="https://github.com/kernoeb/ticklaw/actions/workflows/ci.yml"><img src="https://github.com/kernoeb/ticklaw/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/licence-MIT-111111?style=flat-square&labelColor=555555" alt="Licence: MIT">
-  <img src="https://img.shields.io/badge/rust-1.99-111111?style=flat-square&labelColor=555555" alt="Rust 1.99">
-  <img src="https://img.shields.io/badge/Wear%20OS-Android%209-111111?style=flat-square&labelColor=555555" alt="Wear OS on Android 9">
-  <img src="https://img.shields.io/badge/watch%20app-21%20KB-111111?style=flat-square&labelColor=555555" alt="Watch app: 21 KB">
-  <img src="https://img.shields.io/badge/RAM-~7%20MB%20each-111111?style=flat-square&labelColor=555555" alt="RAM: about 7 MB on the watch and on the Mac">
+  <img src="docs/icon.png" width="128" height="128" alt="Ticklaw icon">
 </p>
 
-Ticklaw shows what Claude Code is doing on an old Wear OS watch, and taps your wrist when it needs you.
+<h1 align="center">Ticklaw</h1>
+
+<p align="center">Ticklaw shows what Claude Code is doing on an old Wear OS watch, and taps your wrist when it needs you.</p>
+
+<p align="center">
+  <a href="https://github.com/kernoeb/ticklaw/actions/workflows/ci.yml"><img src="https://flat.badgen.net/github/checks/kernoeb/ticklaw/main?label=CI" alt="CI"></a>
+  <img src="https://flat.badgen.net/badge/licence/MIT/111111" alt="Licence: MIT">
+  <a href="https://www.rust-lang.org"><img src="https://flat.badgen.net/badge/rust/1.99/111111" alt="Rust 1.99"></a>
+  <img src="https://flat.badgen.net/badge/Wear%20OS/Android%209/111111" alt="Wear OS on Android 9">
+  <img src="https://flat.badgen.net/badge/watch%20app/21%20KB/111111" alt="Watch app: 21 KB">
+  <img src="https://flat.badgen.net/badge/RAM/~7%20MB%20each/111111" alt="RAM: about 7 MB on the watch and on the Mac">
+</p>
 
 The name is a **tick**, a **claw**, and a **tickle** on the wrist.
 
