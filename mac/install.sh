@@ -6,9 +6,12 @@ APP="$HOME/Applications/ticklaw.app"
 AGENT="$HOME/Library/LaunchAgents/dev.ticklaw.mac.plist"
 LABEL="gui/$(id -u)/dev.ticklaw.mac"
 cargo build --release
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+swift tools/make-icon.swift "$ICONSET"
 launchctl bootout "$LABEL" 2>/dev/null || true
-mkdir -p "$APP/Contents/MacOS" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 cp Info.plist "$APP/Contents/Info.plist"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cp target/release/ticklaw "$APP/Contents/MacOS/ticklaw"
 codesign --force --sign "${SIGN_ID:--}" "$APP"
 cat > "$AGENT" <<PLIST
