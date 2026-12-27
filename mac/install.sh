@@ -13,6 +13,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$HOME/Library/LaunchAg
 cp Info.plist "$APP/Contents/Info.plist"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 cp target/release/ticklaw "$APP/Contents/MacOS/ticklaw"
+# macOS ties the Bluetooth permission to the signature. An ad hoc one changes with each build and loses it.
+if [ -z "${SIGN_ID:-}" ]; then
+  SIGN_ID="$(security find-identity -v -p codesigning | awk '/"Apple Development:/ { print $2; exit }')"
+fi
 codesign --force --sign "${SIGN_ID:--}" "$APP"
 cat > "$AGENT" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
